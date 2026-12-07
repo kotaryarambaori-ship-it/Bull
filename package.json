@@ -1,0 +1,9 @@
+{
+  "name": "rakesh-kumar-nishad-general-store",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Rakesh Kumar Nishad General Store, Panduwa, Prayagraj",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=22.5.0" }
+}
