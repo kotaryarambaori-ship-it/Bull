@@ -38,7 +38,7 @@ async function route(req,res){
  if(p==='/api/products'&&req.method==='GET')return send(res,200,{products:await products(),priceNote:pool&&dbReady?'दुकान द्वारा अपडेट की गई कीमतें।':'डेमो कीमतें; DATABASE_URL जोड़ने पर स्थायी प्रोडक्ट मैनेजमेंट चालू होगा।'});
  if(p==='/api/admin/login'&&req.method==='POST'){const b=await body(req);if(!process.env.ADMIN_PASSWORD||!process.env.SESSION_SECRET)return send(res,503,{error:'ADMIN_PASSWORD और SESSION_SECRET सेट करना बाकी है।'});if(!safeEqual(b.password||'',process.env.ADMIN_PASSWORD))return send(res,401,{error:'पासवर्ड सही नहीं है।'});return send(res,200,{ok:true},'application/json; charset=utf-8',{'Set-Cookie':`store_admin=${token()}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=28800`});}
  if(p==='/api/admin/session'&&req.method==='GET')return send(res,200,{authenticated:isAdmin(req),configured:!!(process.env.ADMIN_PASSWORD&&process.env.SESSION_SECRET)});
- if(p==='/api/admin/logout'&&req.method==='POST')return send(res,200,{ok:true},{'Set-Cookie':'store_admin=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0'});
+ if(p==='/api/admin/logout'&&req.method==='POST')return send(res,200,{ok:true},'application/json; charset=utf-8',{'Set-Cookie':'store_admin=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0'});
  if(p.startsWith('/api/admin/')){
   if(p==='/api/admin/login'&&req.method==='POST')return send(res,404,{error:'Not found'});
   if(!await admin(req,res))return;
