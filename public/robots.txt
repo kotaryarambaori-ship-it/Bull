@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /admin.html
+Disallow: /api/
+Sitemap: https://rakesh-kumar-general-store.onrender.com/sitemap.xml
