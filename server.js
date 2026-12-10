@@ -9,6 +9,7 @@ const ORDERS=path.join(DATA,'orders.json'), PORT=process.env.PORT||3000;
 fs.mkdirSync(DATA,{recursive:true}); if(!fs.existsSync(ORDERS))fs.writeFileSync(ORDERS,'[]');
 const pool=process.env.DATABASE_URL?new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.DATABASE_URL.includes('render.com')?{rejectUnauthorized:false}:undefined,max:5,connectionTimeoutMillis:10000}):null;
 let dbReady=false, dbError=null;
+const webSearchLimits=new Map();
 const seed=[
 ['p1','आटा 5 किलो','राशन',210,'पैक','🌾'],['p2','चावल 5 किलो','राशन',290,'पैक','🍚'],['p3','खाने का तेल 1 लीटर','राशन',145,'बोतल','🫗'],['p4','दाल 1 किलो','राशन',135,'पैक','🫘'],['p5','नहाने का साबुन','पर्सनल केयर',35,'पीस','🧼'],['p6','शैम्पू','पर्सनल केयर',75,'पैक','🧴'],['p7','बिस्कुट','स्नैक्स',20,'पैक','🍪'],['p8','नमकीन','स्नैक्स',30,'पैक','🥨'],['p9','दूध 500 ml','डेयरी',32,'पाउच','🥛'],['p10','ठंडा पेय','पेय पदार्थ',40,'बोतल','🥤'],['p11','कॉपी','स्टेशनरी',45,'पीस','📒'],['p12','पेन','स्टेशनरी',10,'पीस','🖊️']
 ].map(([id,name,category,price,unit,emoji])=>({id,name,category,price,unit,emoji,active:true,sample:true,stock:50}));
@@ -35,6 +36,24 @@ async function route(req,res){
  const u=new URL(req.url,'http://localhost'),p=u.pathname;
  if(req.method==='OPTIONS')return send(res,204,{});
  if(p==='/api/health')return send(res,200,{ok:true,service:'Rakesh General Store API',database:pool?(dbReady?'connected':'disconnected'):'not_configured',adminConfigured:!!(process.env.ADMIN_PASSWORD&&process.env.SESSION_SECRET)});
+ if(p==='/api/web-search'&&req.method==='GET'){
+  const query=String(u.searchParams.get('q')||'').trim().replace(/\\s+/g,' ').slice(0,120);
+  if(query.length<2)return send(res,400,{error:'कम से कम 2 अक्षर का सामान नाम लिखें।'});
+  if(!process.env.LANGSEARCH_API_KEY)return send(res,503,{error:'ऑनलाइन खोज चालू करने के लिए Render में LANGSEARCH_API_KEY सेट करें।'});
+  const now=Date.now(),ip=req.socket.remoteAddress||'unknown',entry=webSearchLimits.get(ip)||{start:now,count:0};
+  if(now-entry.start>60000){entry.start=now;entry.count=0;}
+  if(entry.count>=10)return send(res,429,{error:'बहुत सारी खोज हो गईं। एक मिनट बाद फिर कोशिश करें।'});
+  entry.count++;webSearchLimits.set(ip,entry);
+  try{
+   const upstream=await fetch('https://api.langsearch.com/v1/web-search',{method:'POST',headers:{Authorization:'Bearer '+process.env.LANGSEARCH_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({query:query+' buy online India',count:8}),signal:AbortSignal.timeout(15000)});
+   if(!upstream.ok)throw Error('Search provider HTTP '+upstream.status);
+   const payload=await upstream.json();
+   if(String(payload.code)!=='200')throw Error(payload.message||'Search provider error');
+   const pages=payload.data?.webPages?.value||[];
+   const results=pages.map(x=>({title:String(x.name||'वेबसाइट').slice(0,180),url:String(x.url||''),snippet:String(x.snippet||'').slice(0,420)})).filter(x=>{try{return ['http:','https:'].includes(new URL(x.url).protocol)}catch{return false}});
+   return send(res,200,{ok:true,query,results});
+  }catch(e){console.error('Web search failed',e.message);return send(res,502,{error:'ऑनलाइन खोज अभी उपलब्ध नहीं है। थोड़ी देर बाद फिर कोशिश करें।'});}
+ }
  if(p==='/api/products'&&req.method==='GET')return send(res,200,{products:await products(),priceNote:pool&&dbReady?'दुकान द्वारा अपडेट की गई कीमतें।':'डेमो कीमतें; DATABASE_URL जोड़ने पर स्थायी प्रोडक्ट मैनेजमेंट चालू होगा।'});
  if(p==='/api/admin/login'&&req.method==='POST'){const b=await body(req);if(!process.env.ADMIN_PASSWORD||!process.env.SESSION_SECRET)return send(res,503,{error:'ADMIN_PASSWORD और SESSION_SECRET सेट करना बाकी है।'});if(!safeEqual(b.password||'',process.env.ADMIN_PASSWORD))return send(res,401,{error:'पासवर्ड सही नहीं है।'});return send(res,200,{ok:true},'application/json; charset=utf-8',{'Set-Cookie':`store_admin=${token()}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=28800`});}
  if(p==='/api/admin/session'&&req.method==='GET')return send(res,200,{authenticated:isAdmin(req),configured:!!(process.env.ADMIN_PASSWORD&&process.env.SESSION_SECRET)});
